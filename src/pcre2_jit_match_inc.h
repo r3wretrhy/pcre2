@@ -107,11 +107,18 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   pcre2_real_code *re = (pcre2_real_code *)code;
 
+  static const PCRE2_UCHAR empty_subject[1] = { 0 };
+
   /* Preconditions on argument values. Callers of the fast path must ensure that they are met. */
 
   PCRE2_ASSERT(code != NULL);
   PCRE2_ASSERT(match_data != NULL);
   PCRE2_ASSERT(subject != NULL || length == 0);
+
+  /* Recognize NULL, length 0 as an empty string, matching pcre2_match(). */
+
+  if (subject == NULL && length == 0)
+    subject = empty_subject;
   PCRE2_ASSERT(length != PCRE2_ZERO_TERMINATED);
   PCRE2_ASSERT(start_offset <= length);
   PCRE2_ASSERT((options & ~PUBLIC_JIT_MATCH_OPTIONS) == 0);
