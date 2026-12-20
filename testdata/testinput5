@@ -1788,6 +1788,23 @@
 /a(\x{e0}\x{101})(\x{c0}\x{102})/utf,replace=a\u$1\U$1\E$1\l$2\L$2\Eab\U\x{e0}\x{101}\L\x{d0}\x{160}\EDone,substitute_extended
     a\x{e0}\x{101}\x{c0}\x{102}
 
+# Letters that share a case fold. \U/\L must pick the upper/lower partner,
+# not another letter of the same case. A titlecase letter with no upper-case
+# partner in the fold (Greek polytonic) stays titlecase under \U.
+
+/(.+)/utf,substitute_extended
+    \x{03bc}\=replace=\u$1|\U$1
+    \x{00b5}\=replace=\U$1
+    \x{03c2}\=replace=\U$1
+    \x{03d0}\=replace=\U$1
+    \x{03d1}\=replace=\U$1
+    \x{01c5}\=replace=\U$1|\L$1
+    \x{017f}\=replace=\U$1
+    \x{212a}\=replace=\L$1|\U$1
+    \x{1f88}\=replace=\U$1|\L$1
+    \x{1f80}\=replace=\U$1
+    \x{03a3}\x{03c3}\x{03c2}\=replace=\L$1|\U$1
+
 /((?<digit>\d)|(?<letter>\p{L}))/g,substitute_extended,replace=<${digit:+digit; :not digit; }${letter:+letter:not a letter}>
     ab12cde
 
