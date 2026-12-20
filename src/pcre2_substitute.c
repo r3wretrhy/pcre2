@@ -378,6 +378,89 @@ U+10FFFF; later bytes are any continuation byte. */
 
 #endif /* SUPPORT_UNICODE */
 
+/* other_case stores one case-fold partner. That is the right simple mapping
+for an ordinary pair, but not when several letters share a fold: the partner
+can be another lower-case letter (mu, final sigma, titlecase), or it is
+cleared when the partner is ASCII (long s, kelvin sign). The caseless set
+lists every partner. Pick the one whose general category is Lu or Ll. If an
+upper-case request has no Lu partner, a titlecase partner is still used, which
+is what a simple Ll/Lt fold provides. Mappings from SpecialCasing.txt are not
+applied. */
+
+#ifdef SUPPORT_UNICODE
+static uint32_t
+to_simple_case(uint32_t ch, BOOL to_upper)
+{
+  uint32_t type = UCD_CHARTYPE(ch);
+  uint32_t want = to_upper ? ucp_Lu : ucp_Ll;
+  uint32_t other;
+  uint32_t caseset;
+  const uint32_t *p;
+  uint32_t found = 0;
+  int count = 0;
+
+  if (PRIV(ucp_gentype)[type] != ucp_L || type == want)
+    return ch;
+
+  other = UCD_OTHERCASE(ch);
+  if (UCD_CHARTYPE(other) == want)
+    return other;
+
+  caseset = UCD_CASESET(ch);
+  if (caseset != 0)
+  {
+    for (p = PRIV(ucd_caseless_sets) + caseset; *p != NOTACHAR; p++)
+    {
+      if (UCD_CHARTYPE(*p) == want)
+      {
+        found = *p;
+        count++;
+      }
+    }
+
+    if (count == 1)
+      return found;
+
+    if (count > 1)
+    {
+      uint32_t preferred = UCD_OTHERCASE(other);
+
+      /* The fold partner's own partner is the simple mapping. Capital
+      sigma folds to U+03C3, not to final sigma, even though both are Ll. */
+      if (UCD_CHARTYPE(preferred) == want)
+        return preferred;
+
+      if (!to_upper)
+      {
+        for (p = PRIV(ucd_caseless_sets) + caseset; *p != NOTACHAR; p++)
+        {
+          if (UCD_CHARTYPE(*p) == ucp_Lu)
+          {
+            uint32_t lower = UCD_OTHERCASE(*p);
+            if (UCD_CHARTYPE(lower) == ucp_Ll)
+              return lower;
+          }
+        }
+      }
+
+      /* Sets are in code-point order. The canonical upper-case letter is
+      the earliest Lu (theta before the capital theta symbol, omega
+      before the ohm sign). */
+      for (p = PRIV(ucd_caseless_sets) + caseset; *p != NOTACHAR; p++)
+      {
+        if (UCD_CHARTYPE(*p) == want)
+          return *p;
+      }
+    }
+  }
+
+  if (to_upper && type == ucp_Ll && UCD_CHARTYPE(other) == ucp_Lt)
+    return other;
+
+  return ch;
+}
+#endif
+
 /* Case transformation behaviour if no callout is passed. In UTF mode, each
 invalid sequence read by GETCHARINC_INVALID is copied unchanged, and counts as
 one character that has no case. */
@@ -458,15 +541,11 @@ default_substitute_case_callout(PCRE2_SPTR input, PCRE2_SIZE input_len, PCRE2_UC
     }
     else if ((utf || ucp) && ch >= 128)
     {
-      uint32_t type = UCD_CHARTYPE(ch);
-      if (PRIV(ucp_gentype)[type] == ucp_L && type != (next_to_upper ? ucp_Lu : ucp_Ll))
-        ch = UCD_OTHERCASE(ch);
+      uint32_t cased = to_simple_case(ch, next_to_upper);
 
-      /* TODO This is far from correct... it doesn't support the SpecialCasing.txt
-      mappings, but worse, it's not even correct for all the ordinary case
-      mappings. We should add support for those (at least), and then add the
-      SpecialCasing.txt mappings for Esszet and ligatures, and finally use the
-      Turkish casing flag on the match context. */
+      /* Without UTF, a code point has to fit in one code unit. */
+      if (utf || cased <= MAX_NON_UTF_CHAR)
+        ch = cased;
     }
     else
 #endif
