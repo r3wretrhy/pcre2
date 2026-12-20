@@ -6858,6 +6858,26 @@ unittest(void)
 
     pcre2_match_data_free(test_match_data);
     test_match_data = NULL;
+
+    /* Check that fast JIT handles a NULL subject with zero length. */
+    {
+      static const PCRE2_UCHAR null_subj_pat[] = {
+        '(', '(', '?', '\'', 'n', '\'', 'a', ')', '?', ')',
+        '(', '?', '(', '\'', 'n', '\'', ')', 'a', '?', '|', 'b', ')', 0
+      };
+      pcre2_code *null_subj_code = pcre2_compile(
+          null_subj_pat, PCRE2_ZERO_TERMINATED, 0, &errorcode, &erroroffset, NULL);
+      ASSERT(null_subj_code != NULL, "pcre2_compile(null subject JIT)");
+      ASSERT(pcre2_jit_compile(null_subj_code, PCRE2_JIT_COMPLETE) == 0,
+             "pcre2_jit_compile(null subject JIT)");
+      test_match_data = pcre2_match_data_create_from_pattern(null_subj_code, test_gen_context);
+      ASSERT(test_match_data != NULL, "pcre2_match_data_create_from_pattern(null subject JIT)");
+      rc = pcre2_jit_match(null_subj_code, NULL, 0, 0, 0, test_match_data, NULL);
+      ASSERT(rc == PCRE2_ERROR_NOMATCH, "pcre2_jit_match(NULL, 0)");
+      pcre2_match_data_free(test_match_data);
+      test_match_data = NULL;
+      pcre2_code_free(null_subj_code);
+    }
   }
 
 #endif
